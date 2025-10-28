@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Health Assistant Bot</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .chat-container {
+            width: 100%;
+            max-width: 800px;
+            height: 90vh;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .chat-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            text-align: center;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        .chat-header h1 { font-size: 24px; margin-bottom: 5px; }
+        .chat-header p { font-size: 14px; opacity: 0.9; }
+
+        .status-indicator {
+            display: inline-block;
+            width: 10px; height: 10px;
+            background: #4ade80;
+            border-radius: 50%;
+            margin-right: 8px;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse { 0%,100%{opacity:1;}50%{opacity:0.5;} }
+
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            background: #f8f9fa;
+        }
+
+        .message { margin-bottom: 20px; animation: fadeIn 0.3s ease-in; }
+        @keyframes fadeIn { from {opacity:0; transform:translateY(10px);} to {opacity:1; transform:translateY(0);} }
+
+        .message.user { text-align: right; }
+
+        .message-content {
+            display: inline-block;
+            max-width: 70%;
+            padding: 12px 18px;
+            border-radius: 18px;
+            word-wrap: break-word;
+            line-height: 1.5;
+        }
+
+        .message.bot .message-content {
+            background: white; color: #333;
+            text-align: left;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            border-bottom-left-radius: 4px;
+        }
+
+        .message.user .message-content {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-bottom-right-radius: 4px;
+        }
+
+        .message-time { font-size: 11px; color: #999; margin-top: 5px; }
+
+        .typing-indicator { display: none; padding: 10px; text-align: left; }
+        .typing-indicator.active { display: block; }
+        .typing-indicator span {
+            display: inline-block; width: 8px; height: 8px;
+            border-radius: 50%; background: #667eea; margin: 0 2px;
+            animation: typing 1.4s infinite;
+        }
+        .typing-indicator span:nth-child(2){animation-delay:0.2s;}
+        .typing-indicator span:nth-child(3){animation-delay:0.4s;}
+        @keyframes typing { 0%,60%,100%{transform:translateY(0);}30%{transform:translateY(-10px);} }
+
+        .chat-input-container {
+            padding: 20px;
+            background: white;
+            border-top: 1px solid #e5e7eb;
+            display: flex;
+            gap: 10px;
+        }
+
+        .chat-input {
+            flex: 1; padding: 12px 18px;
+            border: 2px solid #e5e7eb;
+            border-radius: 25px;
+            font-size: 15px; outline: none;
+            transition: border-color 0.3s;
+        }
+
+        .chat-input:focus { border-color: #667eea; }
+
+        .send-button {
+            padding: 12px 28px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white; border: none;
+            border-radius: 25px;
+            cursor: pointer; font-size: 15px; font-weight: 600;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .send-button:hover { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(102,126,234,0.4); }
+        .send-button:active { transform: translateY(0); }
+        .send-button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .quick-actions {
+            padding: 10px 20px; background: white;
+            border-top: 1px solid #e5e7eb;
+            display: flex; gap: 8px; overflow-x: auto; flex-wrap: wrap;
+        }
+
+        .quick-action-btn {
+            padding: 8px 16px;
+            background: #f3f4f6;
+            border: 1px solid #e5e7eb;
+            border-radius: 20px;
+            font-size: 13px; cursor: pointer;
+            transition: all 0.2s; white-space: nowrap;
+        }
+
+        .quick-action-btn:hover { background: #667eea; color: white; border-color: #667eea; }
+
+        .chat-messages::-webkit-scrollbar { width: 6px; }
+        .chat-messages::-webkit-scrollbar-track { background: #f1f1f1; }
+        .chat-messages::-webkit-scrollbar-thumb { background: #667eea; border-radius: 3px; }
+
+        .message-content strong { font-weight: 600; color: #667eea; }
+        .message.bot .message-content { white-space: pre-line; }
+
+        @media (max-width:768px){ .chat-container{height:100vh;border-radius:0;} .message-content{max-width:85%;} }
+    </style>
+</head>
+<body>
+<div class="chat-container">
+    <div class="chat-header">
+        <h1>🏥 Health Assistant Bot</h1>
+        <p><span class="status-indicator"></span>AI-Powered Health Support</p>
+    </div>
+
+    <div class="quick-actions">
+        <button class="quick-action-btn" onclick="sendQuickMessage('I have a fever')">🤒 Fever</button>
+        <button class="quick-action-btn" onclick="sendQuickMessage('I have a headache')">🤕 Headache</button>
+        <button class="quick-action-btn" onclick="sendQuickMessage('Tell me about paracetamol')">💊 Medicine Info</button>
+        <button class="quick-action-btn" onclick="sendQuickMessage('Give me a health tip')">💡 Health Tip</button>
+        <button class="quick-action-btn" onclick="sendQuickMessage('I need to see a doctor')">👨‍⚕️ Doctor</button>
+    </div>
+
+    <div class="chat-messages" id="chatMessages"></div>
+
+    <div class="typing-indicator" id="typingIndicator">
+        <span></span><span></span><span></span>
+    </div>
+
+    <div class="chat-input-container">
+        <input type="text" class="chat-input" id="messageInput" placeholder="Type your message here..."
+               onkeypress="handleKeyPress(event)">
+        <button class="send-button" id="sendButton" onclick="sendMessage()">Send</button>
+    </div>
+</div>
+
+<script>
+    const API_URL = '/chat/ask';  // ✅ Works locally & after deployment
+    let sessionId = generateSessionId();
+
+    window.onload = function() {
+        addBotMessage("Hello! I'm your Health Assistant Bot. 👋\n\nI'm here to help you with:\n• Symptom checking\n• Medicine information\n• Health tips\n• General health advice\n\nHow can I help you today?");
+    };
+
+    function generateSessionId() {
+        return 'session_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+    }
+
+    function handleKeyPress(event) {
+        if (event.key === 'Enter') sendMessage();
+    }
+
+    function sendQuickMessage(message) {
+        document.getElementById('messageInput').value = message;
+        sendMessage();
+    }
+
+    async function sendMessage() {
+        const input = document.getElementById('messageInput');
+        const message = input.value.trim();
+        if (!message) return;
+
+        input.disabled = true;
+        document.getElementById('sendButton').disabled = true;
+
+        addUserMessage(message);
+        input.value = '';
+        showTypingIndicator();
+
+        try {
+            const response = await fetch(API_URL, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ sessionId, message })
+            });
+
+            if (!response.ok) throw new Error('Network response was not ok');
+
+            const data = await response.json();
+            if (data.sessionId) sessionId = data.sessionId;
+
+            hideTypingIndicator();
+            addBotMessage(data.reply);
+        } catch (error) {
+            console.error('Error:', error);
+            hideTypingIndicator();
+            addBotMessage("Sorry, I'm having trouble connecting. Please make sure the server is running.");
+        } finally {
+            input.disabled = false;
+            document.getElementById('sendButton').disabled = false;
+            input.focus();
+        }
+    }
+
+    function addUserMessage(message) {
+        const messagesDiv = document.getElementById('chatMessages');
+        const messageDiv = document.createElement('div');
+        messageDiv.className = 'message user';
+        const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        messageDiv.innerHTML = `<div class="message-content">${escapeHtml(message)}</div><div class="message-time">${time}</div>`;
+        messagesDiv.appendChild(messageDiv);
+        scrollToBottom();
+    }
+
+    function addBotMessage(message) {
+        const messagesDiv = document.getElementById('chatMessages');
+        const messageDiv = document.createElement('div');
+        messageDiv.className = 'message bot';
+        const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const formattedMessage = formatMessage(message);
+        messageDiv.innerHTML = `<div class="message-content">${formattedMessage}</div><div class="message-time">${time}</div>`;
+        messagesDiv.appendChild(messageDiv);
+        scrollToBottom();
+    }
+
+    function formatMessage(message) {
+        message = escapeHtml(message);
+        message = message.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+        message = message.replace(/•/g, '<span style="color: #667eea;">•</span>');
+        return message;
+    }
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+
+    function showTypingIndicator() {
+        document.getElementById('typingIndicator').classList.add('active');
+        scrollToBottom();
+    }
+
+    function hideTypingIndicator() {
+        document.getElementById('typingIndicator').classList.remove('active');
+    }
+
+    function scrollToBottom() {
+        const messagesDiv = document.getElementById('chatMessages');
+        messagesDiv.scrollTop = messagesDiv.scrollHeight;
+    }
+</script>
+</body>
+</html>
